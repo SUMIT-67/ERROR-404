@@ -392,7 +392,6 @@
                 </div>
             </div>
 
-            <!-- Modified Metrics Cards (Overall water removed, Wasted is now primary) -->
             <div class="metrics-grid">
                 <div class="metric-card">
                     <div class="metric-title">Total Water Wasted (Leaks)</div>
@@ -422,10 +421,26 @@
     <!-- ================= SCRIPTS ================= -->
     <script>
         // --- 1. AUTHENTICATION LOGIC ---
-        // Simulated local database for users (Username: Password)
-        const userDatabase = {
+        
+        // Fetch existing users from local storage, or create a default admin account
+        let userDatabase = JSON.parse(localStorage.getItem('flowGuardUsers')) || {
             'admin': 'password123'
         };
+
+        // AUTO-LOGIN CHECK: Restore active session when website is reopened or refreshed
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedUser = localStorage.getItem('flowGuardCurrentUser');
+            if (savedUser && userDatabase[savedUser]) {
+                showDashboard(savedUser);
+            }
+        });
+
+        function showDashboard(username) {
+            document.getElementById('auth-section').style.display = 'none';
+            document.getElementById('dashboard-section').style.display = 'block';
+            document.getElementById('display-username').innerText = username;
+            generateData();
+        }
 
         function toggleAuthView(view) {
             document.getElementById('login-error').style.display = 'none';
@@ -459,8 +474,13 @@
                 return;
             }
 
-            // Save user and switch back to login
+            // Save user to the in-memory object
             userDatabase[user] = pass;
+            
+            // PERMANENT STORAGE: Save updated user database
+            localStorage.setItem('flowGuardUsers', JSON.stringify(userDatabase));
+
+            // Clear fields and return to login screen
             document.getElementById('reg-user').value = '';
             document.getElementById('reg-pass').value = '';
             document.getElementById('reg-pass-confirm').value = '';
@@ -476,18 +496,16 @@
             const errorEl = document.getElementById('login-error');
 
             if (userDatabase[user] && userDatabase[user] === pass) {
-                // Login Success
-                document.getElementById('auth-section').style.display = 'none';
-                document.getElementById('dashboard-section').style.display = 'block';
-                document.getElementById('display-username').innerText = user;
+                // Save active session token
+                localStorage.setItem('flowGuardCurrentUser', user);
                 
-                // Clear fields
+                // Switch screen to Dashboard
+                showDashboard(user);
+                
+                // Clear input fields
                 document.getElementById('login-user').value = '';
                 document.getElementById('login-pass').value = '';
                 errorEl.style.display = 'none';
-                
-                // Generate data and render chart now that dashboard is visible
-                generateData();
             } else {
                 // Login Failed
                 errorEl.innerText = "Incorrect username or password.";
@@ -496,6 +514,9 @@
         }
 
         function handleLogout() {
+            // Clear current user session
+            localStorage.removeItem('flowGuardCurrentUser');
+
             document.getElementById('dashboard-section').style.display = 'none';
             document.getElementById('auth-section').style.display = 'flex';
             if (waterChartInstance) {
@@ -545,7 +566,7 @@
         }
 
         function updateDashboard(flowData, anomalies, isZeroLeak) {
-            // Calculate Wasted Totals (Overall water used is ignored in UI now)
+            // Calculate Wasted Totals
             const totalWasted = anomalies.reduce((sum, item) => sum + item.wasted, 0);
             const financialImpact = totalWasted * 5.00;
 
